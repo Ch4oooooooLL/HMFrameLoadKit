@@ -30,6 +30,10 @@ class FrameLoadApp(tk.Tk):
         self.dependency_status = tk.StringVar(value="Checking dependencies...")
         self.dependency_lock = threading.Lock()
 
+        # Add callbacks to automatically chain input/output fields for user convenience
+        self.template_out.trace_add("write", self._on_template_out_changed)
+        self.preprocess_out.trace_add("write", self._on_preprocess_out_changed)
+
         self._build_style()
         self._build_ui()
         self.after(100, self._poll_messages)
@@ -41,8 +45,23 @@ class FrameLoadApp(tk.Tk):
             style.theme_use("vista")
         elif "xpnative" in style.theme_names():
             style.theme_use("xpnative")
-        style.configure("Header.TLabel", font=("Segoe UI", 13, "bold"))
-        style.configure("Status.TLabel", foreground="#1f4e79")
+            
+        # Configure modern, native Windows font styling
+        default_font = ("Segoe UI", 9)
+        header_font = ("Segoe UI", 12, "bold")
+        sub_font = ("Segoe UI", 9, "bold")
+        
+        style.configure(".", font=default_font)
+        style.configure("Header.TLabel", font=header_font, foreground="#111111")
+        style.configure("Status.TLabel", font=("Segoe UI", 9, "italic"), foreground="#2b579a")
+        
+        # LabelFrame configurations
+        style.configure("TLabelframe.Label", font=sub_font, foreground="#111111")
+        style.configure("TLabelframe", padding=8)
+        
+        # Buttons padding and fonts
+        style.configure("TButton", font=default_font, padding=4)
+        style.configure("Action.TButton", font=("Segoe UI", 9, "bold"), padding=(10, 4))
 
     def _build_ui(self) -> None:
         root = ttk.Frame(self, padding=12)
@@ -67,40 +86,66 @@ class FrameLoadApp(tk.Tk):
         scroll.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 6), pady=6)
 
     def _build_workflow_tab(self, parent: ttk.Notebook) -> ttk.Frame:
-        tab = ttk.Frame(parent, padding=10)
-
+        tab = ttk.Frame(parent, padding=12)
+        
+        # Configure columns: Col 0 (Left Step 1 & 2), Col 1 (Separator), Col 2 (Right Step 3 & 4)
+        tab.columnconfigure(0, weight=1, uniform="group1")
+        tab.columnconfigure(1, weight=0) # separator
+        tab.columnconfigure(2, weight=1, uniform="group1")
+        
+        # Row 0: Config Frame (spans across all columns)
         config_frame = ttk.LabelFrame(tab, text="Optional Config")
-        config_frame.pack(fill=tk.X, pady=(0, 10))
-        self._path_row(config_frame, "YAML config", self.config_path, "file", [("YAML", "*.yaml *.yml"), ("All files", "*.*")], 0)
-
-        tcl_frame = ttk.LabelFrame(tab, text="HyperMesh Tcl")
-        tcl_frame.pack(fill=tk.X, pady=(0, 10))
-        ttk.Label(tcl_frame, text="Tcl script").grid(row=0, column=0, sticky=tk.W, padx=6, pady=6)
+        config_frame.grid(row=0, column=0, columnspan=3, sticky=tk.EW, pady=(0, 12))
+        self._path_row(config_frame, "YAML Config Path", self.config_path, "file", [("YAML", "*.yaml *.yml"), ("All files", "*.*")], 0)
+        config_frame.columnconfigure(1, weight=1)
+        
+        # Row 1 Column 0: Left Column (Pre-HM Workflow)
+        left_pane = ttk.Frame(tab)
+        left_pane.grid(row=1, column=0, sticky=tk.NSEW, padx=(0, 10))
+        left_pane.columnconfigure(0, weight=1)
+        
+        # Row 1 Column 1: Vertical Separator
+        sep = ttk.Separator(tab, orient=tk.VERTICAL)
+        sep.grid(row=1, column=1, sticky=tk.NS, pady=5)
+        
+        # Row 1 Column 2: Right Column (Post-HM Workflow)
+        right_pane = ttk.Frame(tab)
+        right_pane.grid(row=1, column=2, sticky=tk.NSEW, padx=(10, 0))
+        right_pane.columnconfigure(0, weight=1)
+        
+        # Step 1: Create Template
+        template_frame = ttk.LabelFrame(left_pane, text="1. Create Load Template")
+        template_frame.grid(row=0, column=0, sticky=tk.EW, pady=(0, 12))
+        self._path_row(template_frame, "Template Output", self.template_out, "save", [("Excel workbook", "*.xlsx")], 0)
+        ttk.Button(template_frame, text="Create Template", command=self.create_template, style="Action.TButton").grid(row=1, column=2, sticky=tk.E, padx=6, pady=(2, 8))
+        template_frame.columnconfigure(1, weight=1)
+        
+        # Step 2: Preprocess Workbook
+        preprocess_frame = ttk.LabelFrame(left_pane, text="2. Preprocess Workbook")
+        preprocess_frame.grid(row=1, column=0, sticky=tk.EW)
+        self._path_row(preprocess_frame, "Filled Workbook", self.preprocess_xlsx, "file", [("Excel workbook", "*.xlsx")], 0)
+        self._path_row(preprocess_frame, "CSV Output Folder", self.preprocess_out, "dir", None, 1)
+        ttk.Button(preprocess_frame, text="Run Preprocess", command=self.run_preprocess, style="Action.TButton").grid(row=2, column=2, sticky=tk.E, padx=6, pady=(2, 8))
+        preprocess_frame.columnconfigure(1, weight=1)
+        
+        # Step 3: HyperMesh Tcl Helper
+        tcl_frame = ttk.LabelFrame(right_pane, text="3. HyperMesh Tcl Tool")
+        tcl_frame.grid(row=0, column=0, sticky=tk.EW, pady=(0, 12))
+        ttk.Label(tcl_frame, text="Tcl Script Path").grid(row=0, column=0, sticky=tk.W, padx=6, pady=6)
         ttk.Entry(tcl_frame, textvariable=self.tcl_script_path, state="readonly").grid(row=0, column=1, sticky=tk.EW, padx=6, pady=6)
         ttk.Button(tcl_frame, text="Copy Path", command=self.copy_tcl_script_path).grid(row=0, column=2, sticky=tk.E, padx=6, pady=6)
+        note_lbl = ttk.Label(tcl_frame, text="Note: Run this script inside HyperMesh to create RBE2 elements.", font=("Segoe UI", 8, "italic"), foreground="#555555")
+        note_lbl.grid(row=1, column=0, columnspan=3, sticky=tk.W, padx=6, pady=(0, 6))
         tcl_frame.columnconfigure(1, weight=1)
-
-        template_frame = ttk.LabelFrame(tab, text="1. Create Load Template")
-        template_frame.pack(fill=tk.X, pady=(0, 10))
-        self._path_row(template_frame, "Template output", self.template_out, "save", [("Excel workbook", "*.xlsx")], 0)
-        ttk.Button(template_frame, text="Create Template", command=self.create_template).grid(row=1, column=2, sticky=tk.E, padx=6, pady=(2, 8))
-
-        preprocess_frame = ttk.LabelFrame(tab, text="2. Preprocess Workbook")
-        preprocess_frame.pack(fill=tk.X, pady=(0, 10))
-        self._path_row(preprocess_frame, "Filled workbook", self.preprocess_xlsx, "file", [("Excel workbook", "*.xlsx")], 0)
-        self._path_row(preprocess_frame, "CSV output folder", self.preprocess_out, "dir", None, 1)
-        ttk.Button(preprocess_frame, text="Run Preprocess", command=self.run_preprocess).grid(row=2, column=2, sticky=tk.E, padx=6, pady=(2, 8))
-
-        generate_frame = ttk.LabelFrame(tab, text="3. Generate Solver Deck")
-        generate_frame.pack(fill=tk.X)
-        self._path_row(generate_frame, "Work folder", self.generate_workdir, "dir", None, 0)
-        self._path_row(generate_frame, "model.fem", self.generate_model, "file", [("FEM files", "*.fem"), ("All files", "*.*")], 1)
-        self._path_row(generate_frame, "Deck output folder", self.generate_out, "dir", None, 2)
-        ttk.Button(generate_frame, text="Generate FEM Deck", command=self.run_generate).grid(row=3, column=2, sticky=tk.E, padx=6, pady=(2, 8))
-
-        for frame in (config_frame, template_frame, preprocess_frame, generate_frame):
-            frame.columnconfigure(1, weight=1)
-        return tab
+        
+        # Step 4: Generate Solver Deck
+        generate_frame = ttk.LabelFrame(right_pane, text="4. Generate Solver Deck")
+        generate_frame.grid(row=1, column=0, sticky=tk.EW)
+        self._path_row(generate_frame, "Work Folder", self.generate_workdir, "dir", None, 0)
+        self._path_row(generate_frame, "model.fem Path", self.generate_model, "file", [("FEM files", "*.fem"), ("All files", "*.*")], 1)
+        self._path_row(generate_frame, "Deck Output Folder", self.generate_out, "dir", None, 2)
+        ttk.Button(generate_frame, text="Generate FEM Deck", command=self.run_generate, style="Action.TButton").grid(row=3, column=2, sticky=tk.E, padx=6, pady=(2, 8))
+        generate_frame.columnconfigure(1, weight=1)
 
     def _build_dependency_tab(self, parent: ttk.Notebook) -> ttk.Frame:
         tab = ttk.Frame(parent, padding=10)
@@ -290,6 +335,21 @@ class FrameLoadApp(tk.Tk):
             return "FEM deck generation completed:\n" + "\n".join(f"{name}: {path}" for name, path in outputs.items())
 
         self._run_background("Generate FEM deck", action)
+
+    def _on_template_out_changed(self, *args) -> None:
+        val = self.template_out.get().strip()
+        if val:
+            self.preprocess_xlsx.set(val)
+
+    def _on_preprocess_out_changed(self, *args) -> None:
+        val = self.preprocess_out.get().strip()
+        if val:
+            self.generate_workdir.set(val)
+            try:
+                p = Path(val)
+                self.generate_out.set(str(p.parent / "generated"))
+            except Exception:
+                self.generate_out.set(str(Path(val) / "generated"))
 
 
 def main() -> int:
