@@ -1,198 +1,42 @@
-# HMFrameLoadKit
+# HMFrameLoadKit Installer Package
 
-HyperMesh 2019 + OptiStruct 车架强度分析前处理半自动化工具。
+本项目用于打包 **HyperMesh 2019 + OptiStruct** 车架强度分析前处理自动化工具的 Windows 离线安装器 exe。
 
-本项目把重复、容易出错的载荷点编号、CSV 交换、载荷 deck、工况 deck 和主控 deck 生成自动化；车架连接节点的工程判断仍保留给用户在 HyperMesh 中手动选择。
+## 目录结构
 
-## 目录
+* `config/` - 默认配置模板文件
+* `frame_strength_auto/` - 工具的 Python GUI 与核心处理逻辑
+* `hm_tcl/` - HyperMesh 2019 中运行的 Tcl 交互脚本
+* `scripts/` - 打包可执行程序的编译与安装器脚本
+* `examples/` - 供打包和分发的标准模板与工作流示例文件
 
-```text
-config/default_config.yaml          默认 ID 和求解配置
-frame_strength_auto/                Python 模块
-hm_tcl/load_point_builder.tcl       HyperMesh Tcl 人工建 RBE2 脚本
-examples/example_load_template.xlsx 示例模板
-tests/                              单元测试
-```
+## 制作安装器 exe
 
-## 安装
-
+### 1. 安装打包环境与依赖
+请在 Python 3.9+ 独立环境下，安装打包所需的依赖项：
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-也可以直接启动 GUI。GUI 会使用当前 Python 自动检查并安装运行依赖：
-
+### 2. 构建离线安装包
+运行打包脚本：
 ```bash
-python -m frame_strength_auto.gui
-```
-
-Windows 下也可以双击：
-
-```text
-run_gui.bat
-```
-
-GUI 提供三个入口：
-
-- 创建标准载荷模板。
-- 读取填写后的模板并生成 `load_points_for_hm.csv`、`load_cases_normalized.csv`。
-- 读取 `model.fem`、`load_cases_normalized.csv`、`load_point_mapping.csv` 并生成 `main.fem`、`subcase.fem`、`load.fem`。
-
-## 制作离线安装器 exe
-
-构建安装器：
-
-```bash
-python -m pip install -r requirements.txt
 python scripts/build_installer.py
 ```
-
-或双击：
-
-```text
-scripts/build_installer.bat
+或者在 Windows 环境下直接双击运行：
+```cmd
+scripts\build_installer.bat
 ```
 
-生成文件：
-
+### 3. 生成产物
+构建成功后，会在以下位置生成单文件离线安装包：
 ```text
 release/HMFrameLoadKit_Setup.exe
 ```
 
-这个安装器是单个 exe。它内部包含：
+## 安装与分发
 
-- GUI 程序本体。
-- PyInstaller 打包出的 Python 运行时。
-- Tk/Tcl GUI 运行文件。
-- `openpyxl`、`PyYAML` 等 Python 依赖。
-- `config/`、`hm_tcl/`、`examples/`、README 和 spec。
-
-用户运行 `HMFrameLoadKit_Setup.exe` 后，会默认安装到：
-
-```text
-%LOCALAPPDATA%\HMFrameLoadKit
-```
-
-安装界面也可以点击 `Browse...` 选择用户自定义目录。
-
-并在当前用户桌面创建：
-
-```text
-HM Frame Load Kit.lnk
-```
-
-安装过程不需要管理员权限。
-
-程序主界面的 `HyperMesh Tcl` 区块提供 `Copy Path` 按钮，可以自动复制：
-
-```text
-hm_tcl/load_point_builder.tcl
-```
-
-的绝对路径，便于在 HyperMesh 2019 中执行 `source`。
-
-## 最小闭环
-
-1. 生成标准载荷模板：
-
-```bash
-python -m frame_strength_auto.cli template --out examples/LoadTemplate.xlsx
-```
-
-2. 填写模板后生成中间 CSV：
-
-```bash
-python -m frame_strength_auto.cli preprocess --xlsx examples/LoadTemplate.xlsx --out intermediate
-```
-
-输出：
-
-```text
-intermediate/load_points_for_hm.csv
-intermediate/load_cases_normalized.csv
-```
-
-3. 在 HyperMesh 2019 中运行 Tcl：
-
-```tcl
-cd path/to/intermediate
-source path/to/hm_tcl/load_point_builder.tcl
-```
-
-Tcl 会读取 `load_points_for_hm.csv`，创建载荷节点，并在每个点等待用户手动选择车架连接节点后创建 RBE2。最终保存：
-
-```text
-load_point_mapping.csv
-```
-
-4. 用户从 HyperMesh 手动导出 bulk-data include 形式的 `model.fem`。
-
-`model.fem` 不应包含：
-
-```text
-CEND
-BEGIN BULK
-ENDDATA
-```
-
-5. 生成求解文件：
-
-```bash
-python -m frame_strength_auto.cli generate --workdir intermediate --model model.fem --out generated
-```
-
-输出：
-
-```text
-generated/main.fem
-generated/subcase.fem
-generated/load.fem
-```
-
-提交 OptiStruct 时使用 `generated/main.fem`。
-
-## 输入模板格式
-
-每个可见、非保留 sheet 是一个工况。保留 sheet：
-
-```text
-_README
-_CONFIG
-```
-
-工况 sheet 表头必须完全等于：
-
-```text
-point_key, name_cn, name_en, x, y, z, fx, fy, fz, mx, my, mz
-```
-
-`name_en` 可为空。`point_key`、`name_cn`、坐标和 6 个载荷分量不能为空；如果某个方向没有载荷，请填 `0`。
-
-## 输出说明
-
-`preprocess` 输出：
-
-```text
-load_points_for_hm.csv       给 HyperMesh Tcl 使用
-load_cases_normalized.csv    给 Python generate 使用
-```
-
-`load_point_mapping.csv` 由 Tcl 输出，格式：
-
-```text
-point_key,name_cn,name_en,load_node_id,rbe2_id,connected_node_ids,status
-```
-
-`generate` 会验证：
-
-- `load_cases_normalized.csv` 中所有 `point_key` 必须存在于 mapping。
-- mapping 中对应点的 `status` 必须为 `OK`。
-- `load_node_id` 必须为整数。
-- 每个工况至少有一条非零 FORCE 或 MOMENT。
-- `model.fem` 必须是 bulk-data include，不能是完整 deck。
-
-## 测试
-
-```bash
-python -m pytest
-```
+生成的 `HMFrameLoadKit_Setup.exe` 安装器集成了 Python 运行时环境与依赖包，可在无 Python 环境的 Windows 电脑上直接分发和安装：
+1. 双击 `HMFrameLoadKit_Setup.exe` 进行安装。
+2. 安装程序默认会安装至 `%LOCALAPPDATA%\HMFrameLoadKit`，并在用户桌面创建 `HM Frame Load Kit` 快捷方式。
+3. 打开程序后，即可根据 GUI 界面引导完成载荷模板创建、前处理中间文件生成以及求解文件生成。
