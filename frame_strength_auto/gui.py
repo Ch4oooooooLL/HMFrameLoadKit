@@ -146,6 +146,8 @@ class FrameLoadApp(tk.Tk):
         self._path_row(generate_frame, "Deck Output Folder", self.generate_out, "dir", None, 2)
         ttk.Button(generate_frame, text="Generate FEM Deck", command=self.run_generate, style="Action.TButton").grid(row=3, column=2, sticky=tk.E, padx=6, pady=(2, 8))
         generate_frame.columnconfigure(1, weight=1)
+        
+        return tab
 
     def _build_dependency_tab(self, parent: ttk.Notebook) -> ttk.Frame:
         tab = ttk.Frame(parent, padding=10)
