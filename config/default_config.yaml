@@ -1,0 +1,21 @@
+ids:
+  load_node_start_id: 1001
+  model_node_renumber_start_id: 10000
+  rbe2_start_id: 9001001
+  load_sid_start: 10001
+
+solver:
+  spc_id: 1
+  cid: 0
+  output:
+    displacement_h3d: true
+    stress_h3d: true
+
+units:
+  coordinate: mm
+  force: N
+  moment: Nmm
+  coordinate_system: global
+
+validation:
+  coordinate_tolerance: 1.0e-6

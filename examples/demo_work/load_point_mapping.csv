@@ -1,0 +1,3 @@
+point_key,name_cn,name_en,load_node_id,rbe2_id,connected_node_ids,status
+P01,前悬左支点,Front_L,1001,9001001,"12031 12032 12033 12034",OK
+P02,前悬右支点,Front_R,1002,9001002,"12111 12112 12113 12114",OK

@@ -1,0 +1,7 @@
+$ Auto-generated main deck. Do not edit load/subcase decks by hand.
+CEND
+INCLUDE 'subcase.fem'
+BEGIN BULK
+INCLUDE '../demo_work/model.fem'
+INCLUDE 'load.fem'
+ENDDATA
