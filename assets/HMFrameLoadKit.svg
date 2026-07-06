@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="HMFrameLoadKit icon">
+  <defs>
+    <linearGradient id="bg" x1="40" y1="24" x2="216" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="url(#bg)"/>
+  <path d="M64 84h128l-22 76H86L64 84Z" fill="none" stroke="#ffffff" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M88 160h80M104 84l-18 76M152 84l18 76" fill="none" stroke="#bde7ff" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="86" cy="160" r="13" fill="#ffffff"/>
+  <circle cx="170" cy="160" r="13" fill="#ffffff"/>
+  <path d="M128 42v70" fill="none" stroke="#facc15" stroke-width="16" stroke-linecap="round"/>
+  <path d="M100 86l28 30 28-30" fill="none" stroke="#facc15" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M57 202h142" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+</svg>

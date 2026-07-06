@@ -13,6 +13,7 @@ APP_NAME = "HMFrameLoadKit"
 INSTALLER_NAME = "HMFrameLoadKit_Setup"
 PAYLOAD_ZIP_NAME = "HMFrameLoadKit_payload.zip"
 PROJECT_ITEMS_FOR_INSTALL_DIR = (
+    "assets",
     "config",
     "hm_tcl",
     "examples",
@@ -77,6 +78,7 @@ def zip_directory(source_dir: Path, zip_path: Path) -> None:
 
 
 def build_app(root: Path) -> Path:
+    icon_path = root / "assets" / "HMFrameLoadKit.ico"
     run_command(
         [
             sys.executable,
@@ -87,6 +89,8 @@ def build_app(root: Path) -> Path:
             "--windowed",
             "--name",
             APP_NAME,
+            "--icon",
+            str(icon_path),
             "--hidden-import",
             "frame_strength_auto.template",
             "--hidden-import",
@@ -110,6 +114,7 @@ def build_app(root: Path) -> Path:
 
 def build_installer(root: Path, payload_zip: Path, output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
+    icon_path = root / "assets" / "HMFrameLoadKit.ico"
     run_command(
         [
             sys.executable,
@@ -121,6 +126,10 @@ def build_installer(root: Path, payload_zip: Path, output_dir: Path) -> Path:
             "--windowed",
             "--name",
             INSTALLER_NAME,
+            "--icon",
+            str(icon_path),
+            "--add-data",
+            f"{icon_path};.",
             "--add-data",
             f"{payload_zip};.",
             "scripts/installer_runtime.py",
@@ -160,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"[OK] Installer built: {final}")
-    print("[INFO] The setup exe installs to %LOCALAPPDATA%\\HMFrameLoadKit by default and creates a desktop shortcut.")
+    print("[INFO] The setup exe remembers the last install folder and creates a desktop shortcut by default.")
     return 0
 
 

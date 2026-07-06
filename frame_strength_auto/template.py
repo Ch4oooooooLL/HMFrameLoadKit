@@ -1,37 +1,29 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from .config import load_config
 from .constants import LOAD_COLUMNS
 
 
 README_ROWS = [
-    ["Frame Strength Auto load template"],
-    ["Units"],
-    ["coordinate", "mm"],
-    ["force", "N"],
-    ["moment", "Nmm"],
-    ["coordinate_system", "global"],
+    ["车架载荷模板"],
+    ["单位"],
+    ["coordinate", "{coordinate}"],
+    ["force", "{force}"],
+    ["moment", "{moment}"],
+    ["coordinate_system", "{coordinate_system}"],
     [],
-    ["Rules"],
-    ["Each visible non-reserved sheet is one load case."],
-    ["Required header order:", ", ".join(LOAD_COLUMNS)],
-    ["Use 0 for empty force/moment components. Do not leave required numeric cells blank."],
-]
-
-
-CONFIG_ROWS = [
-    ["key", "value"],
-    ["load_node_start_id", 1001],
-    ["model_node_renumber_start_id", 10000],
-    ["rbe2_start_id", 9001001],
-    ["load_sid_start", 10001],
-    ["spc_id", 1],
-    ["coordinate_tolerance", 1.0e-6],
+    ["填写规则"],
+    ["每个可见且非保留的工作表代表一个载荷工况。"],
+    ["表头顺序必须为：", ", ".join(LOAD_COLUMNS)],
+    ["无载荷的力或力矩分量请填 0，不要留空必填数字单元格。"],
 ]
 
 
@@ -39,6 +31,27 @@ EXAMPLE_ROWS = [
     ["P01", "前悬左支点", "Front_L", 1234.5, 567.8, 901.2, 1000, 0, -5000, 0, 20000, 0],
     ["P02", "前悬右支点", "Front_R", 1234.5, -567.8, 901.2, 1000, 0, -5000, 0, 20000, 0],
 ]
+
+
+def _readme_rows(config: dict[str, Any]) -> list[list[Any]]:
+    units = config["units"]
+    rows: list[list[Any]] = []
+    for row in README_ROWS:
+        rows.append([str(value).format(**units) if isinstance(value, str) else value for value in row])
+    return rows
+
+
+def _config_rows(config: dict[str, Any]) -> list[list[Any]]:
+    return [
+        ["key", "value"],
+        ["load_node_start_id", config["ids"]["load_node_start_id"]],
+        ["model_node_renumber_start_id", config["ids"]["model_node_renumber_start_id"]],
+        ["rbe2_start_id", config["ids"]["rbe2_start_id"]],
+        ["load_sid_start", config["ids"]["load_sid_start"]],
+        ["spc_id", config["solver"]["spc_id"]],
+        ["cid", config["solver"]["cid"]],
+        ["coordinate_tolerance", config["validation"]["coordinate_tolerance"]],
+    ]
 
 
 def _style_sheet(ws) -> None:
@@ -71,22 +84,23 @@ def _style_sheet(ws) -> None:
             cell.number_format = "0.000"
 
 
-def create_template(out_path: str | Path) -> Path:
+def create_template(out_path: str | Path, config_source: str | Path | Mapping[str, Any] | None = None) -> Path:
     """Create the standard editable load workbook."""
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
+    config = load_config(config_source)
 
     wb = Workbook()
     ws_readme = wb.active
     ws_readme.title = "_README"
-    for row in README_ROWS:
+    for row in _readme_rows(config):
         ws_readme.append(row)
     ws_readme.column_dimensions["A"].width = 34
     ws_readme.column_dimensions["B"].width = 92
     ws_readme["A1"].font = Font(bold=True, size=14)
 
     ws_config = wb.create_sheet("_CONFIG")
-    for row in CONFIG_ROWS:
+    for row in _config_rows(config):
         ws_config.append(row)
     ws_config.freeze_panes = "A2"
     ws_config.column_dimensions["A"].width = 34

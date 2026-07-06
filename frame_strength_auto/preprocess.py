@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,11 @@ def _row_is_empty(values: tuple[Any, ...]) -> bool:
     return all(is_blank(value) for value in values[: len(LOAD_COLUMNS)])
 
 
-def preprocess_workbook(xlsx_path: str | Path, out_dir: str | Path, config_path: str | Path | None = None) -> dict[str, Path]:
+def preprocess_workbook(
+    xlsx_path: str | Path,
+    out_dir: str | Path,
+    config_path: str | Path | Mapping[str, Any] | None = None,
+) -> dict[str, Path]:
     """Validate a standard workbook and emit CSV files for Tcl and FEM generation."""
     xlsx = Path(xlsx_path)
     if not xlsx.exists():
@@ -42,8 +47,8 @@ def preprocess_workbook(xlsx_path: str | Path, out_dir: str | Path, config_path:
         raise ValidationError("[ERROR] Workbook must contain at least one visible load-case sheet.")
 
     point_defs: dict[str, PointDefinition] = {}
-    point_order: list[str] = []
     case_rows: list[dict[str, Any]] = []
+    load_point_rows: list[dict[str, Any]] = []
 
     for case_index, ws in enumerate(case_sheets, start=1):
         validate_case_sheet_name(ws.title)
@@ -103,7 +108,6 @@ def preprocess_workbook(xlsx_path: str | Path, out_dir: str | Path, config_path:
                     first_sheet=ws.title,
                     first_row=row_index,
                 )
-                point_order.append(point_key)
 
             case_rows.append(
                 {
@@ -118,6 +122,20 @@ def preprocess_workbook(xlsx_path: str | Path, out_dir: str | Path, config_path:
                     "mz": mz,
                 }
             )
+            load_point_rows.append(
+                {
+                    "case_index": case_index,
+                    "case_name": ws.title,
+                    "point_index": len(load_point_rows) + 1,
+                    "point_key": point_key,
+                    "name_cn": name_cn,
+                    "name_en": name_en,
+                    "x": x,
+                    "y": y,
+                    "z": z,
+                    "target_node_id": load_node_start_id + len(load_point_rows),
+                }
+            )
 
         if data_count == 0:
             raise ValidationError(f"[ERROR] Sheet '{ws.title}' is an empty load-case sheet.")
@@ -130,20 +148,7 @@ def preprocess_workbook(xlsx_path: str | Path, out_dir: str | Path, config_path:
     with load_points_path.open("w", encoding="utf-8-sig", newline="") as fp:
         writer = csv.DictWriter(fp, fieldnames=LOAD_POINT_COLUMNS)
         writer.writeheader()
-        for index, point_key in enumerate(point_order, start=1):
-            point = point_defs[point_key]
-            writer.writerow(
-                {
-                    "point_index": index,
-                    "point_key": point.point_key,
-                    "name_cn": point.name_cn,
-                    "name_en": point.name_en,
-                    "x": point.x,
-                    "y": point.y,
-                    "z": point.z,
-                    "target_node_id": load_node_start_id + index - 1,
-                }
-            )
+        writer.writerows(load_point_rows)
 
     with normalized_path.open("w", encoding="utf-8-sig", newline="") as fp:
         writer = csv.DictWriter(fp, fieldnames=NORMALIZED_CASE_COLUMNS)

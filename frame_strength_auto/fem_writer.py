@@ -4,12 +4,13 @@ import csv
 import math
 import os
 import re
+from collections.abc import Mapping
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
 from .config import load_config
-from .constants import MAPPING_COLUMNS, NORMALIZED_CASE_COLUMNS
+from .constants import LEGACY_MAPPING_COLUMNS, MAPPING_COLUMNS, NORMALIZED_CASE_COLUMNS
 from .validate import ValidationError, has_nonzero_vector, text_value
 
 
@@ -23,6 +24,21 @@ def _read_csv(path: Path, expected_columns: list[str]) -> list[dict[str, str]]:
                 f"[ERROR] CSV header mismatch in {path}. Expected {expected_columns}, got {reader.fieldnames}."
             )
         return list(reader)
+
+
+def _read_mapping_csv(path: Path) -> tuple[list[dict[str, str]], bool]:
+    if not path.exists():
+        raise FileNotFoundError(f"Required input file does not exist: {path}")
+    with path.open("r", encoding="utf-8-sig", newline="") as fp:
+        reader = csv.DictReader(fp)
+        if reader.fieldnames == MAPPING_COLUMNS:
+            return list(reader), True
+        if reader.fieldnames == LEGACY_MAPPING_COLUMNS:
+            return list(reader), False
+        raise ValidationError(
+            f"[ERROR] CSV header mismatch in {path}. Expected {MAPPING_COLUMNS} "
+            f"or {LEGACY_MAPPING_COLUMNS}, got {reader.fieldnames}."
+        )
 
 
 def _float_field(row: dict[str, str], field: str, *, source: str) -> float:
@@ -81,18 +97,32 @@ def _path_for_include(from_dir: Path, target: Path) -> str:
     return os.path.relpath(target.resolve(), start=from_dir.resolve()).replace(os.sep, "/")
 
 
-def _build_mapping(mapping_rows: list[dict[str, str]]) -> dict[str, dict[str, str]]:
-    mapping: dict[str, dict[str, str]] = {}
+def _build_mapping(
+    mapping_rows: list[dict[str, str]], *, case_aware: bool
+) -> dict[tuple[int, str] | str, dict[str, str]]:
+    mapping: dict[tuple[int, str] | str, dict[str, str]] = {}
     for row_num, row in enumerate(mapping_rows, start=2):
-        key = text_value(row.get("point_key"))
-        if not key:
+        point_key = text_value(row.get("point_key"))
+        if not point_key:
             raise ValidationError(f"[ERROR] load_point_mapping.csv row {row_num}, field 'point_key' is empty.")
+        if case_aware:
+            case_index = _int_field(row, "case_index", source=f"load_point_mapping.csv row {row_num}")
+            key: tuple[int, str] | str = (case_index, point_key)
+        else:
+            key = point_key
         if key in mapping:
-            raise ValidationError(f"[ERROR] load_point_mapping.csv row {row_num}, point_key '{key}' is duplicated.")
+            if case_aware:
+                raise ValidationError(
+                    f"[ERROR] load_point_mapping.csv row {row_num}, "
+                    f"case_index {key[0]} point_key '{key[1]}' is duplicated."
+                )
+            raise ValidationError(
+                f"[ERROR] load_point_mapping.csv row {row_num}, point_key '{point_key}' is duplicated."
+            )
         status = text_value(row.get("status")).upper()
         if status not in {"OK", "SKIPPED"}:
             raise ValidationError(
-                f"[ERROR] load_point_mapping.csv row {row_num}, point_key '{key}' has invalid status '{status}'."
+                f"[ERROR] load_point_mapping.csv row {row_num}, point_key '{point_key}' has invalid status '{status}'."
             )
         row["status"] = status
         mapping[key] = row
@@ -103,7 +133,7 @@ def generate_solver_deck(
     workdir: str | Path,
     model_path: str | Path,
     out_dir: str | Path,
-    config_path: str | Path | None = None,
+    config_path: str | Path | Mapping[str, Any] | None = None,
 ) -> dict[str, Path]:
     """Generate main.fem, subcase.fem, and load.fem from normalized CSV inputs."""
     work = Path(workdir)
@@ -122,18 +152,28 @@ def generate_solver_deck(
     load_cases_path = work / "load_cases_normalized.csv"
     mapping_path = work / "load_point_mapping.csv"
     load_rows = _read_csv(load_cases_path, NORMALIZED_CASE_COLUMNS)
-    mapping_rows = _read_csv(mapping_path, MAPPING_COLUMNS)
-    mapping = _build_mapping(mapping_rows)
+    mapping_rows, mapping_case_aware = _read_mapping_csv(mapping_path)
+    mapping = _build_mapping(mapping_rows, case_aware=mapping_case_aware)
 
     cases: "OrderedDict[int, dict[str, Any]]" = OrderedDict()
     for row_num, row in enumerate(load_rows, start=2):
         point_key = text_value(row.get("point_key"))
-        if point_key not in mapping:
+        case_index = _int_field(row, "case_index", source=f"load_cases_normalized.csv row {row_num}")
+        map_key: tuple[int, str] | str
+        if mapping_case_aware:
+            map_key = (case_index, point_key)
+        else:
+            map_key = point_key
+        if map_key not in mapping:
+            if mapping_case_aware:
+                missing = f"case_index {case_index}, point_key '{point_key}'"
+            else:
+                missing = f"point_key '{point_key}'"
             raise ValidationError(
-                f"[ERROR] load_cases_normalized.csv references point_key '{point_key}', "
+                f"[ERROR] load_cases_normalized.csv references {missing}, "
                 "but it does not exist in load_point_mapping.csv."
             )
-        mapped = mapping[point_key]
+        mapped = mapping[map_key]
         if mapped["status"] != "OK":
             raise ValidationError(
                 f"[ERROR] point_key '{point_key}' exists in mapping, but status = {mapped['status']}. "
@@ -141,7 +181,6 @@ def generate_solver_deck(
             )
         load_node_id = _int_field(mapped, "load_node_id", source=f"load_point_mapping.csv point_key '{point_key}'")
 
-        case_index = _int_field(row, "case_index", source=f"load_cases_normalized.csv row {row_num}")
         case_name = text_value(row.get("case_name"))
         case = cases.setdefault(
             case_index,

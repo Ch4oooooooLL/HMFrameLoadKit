@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +20,15 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return merged
 
 
-def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Load YAML config over the built-in defaults."""
-    if path is None:
+def load_config(source: str | Path | Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Load config from YAML or an in-memory mapping over the built-in defaults."""
+    if source is None:
         return deepcopy(DEFAULT_CONFIG)
 
-    config_path = Path(path)
+    if isinstance(source, Mapping):
+        return _deep_merge(DEFAULT_CONFIG, dict(source))
+
+    config_path = Path(source)
     if not config_path.exists():
         raise FileNotFoundError(f"Config file does not exist: {config_path}")
 

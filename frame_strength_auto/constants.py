@@ -16,6 +16,19 @@ LOAD_COLUMNS = [
 ]
 
 LOAD_POINT_COLUMNS = [
+    "case_index",
+    "case_name",
+    "point_index",
+    "point_key",
+    "name_cn",
+    "name_en",
+    "x",
+    "y",
+    "z",
+    "target_node_id",
+]
+
+LEGACY_LOAD_POINT_COLUMNS = [
     "point_index",
     "point_key",
     "name_cn",
@@ -39,6 +52,18 @@ NORMALIZED_CASE_COLUMNS = [
 ]
 
 MAPPING_COLUMNS = [
+    "case_index",
+    "case_name",
+    "point_key",
+    "name_cn",
+    "name_en",
+    "load_node_id",
+    "rbe2_id",
+    "connected_node_ids",
+    "status",
+]
+
+LEGACY_MAPPING_COLUMNS = [
     "point_key",
     "name_cn",
     "name_en",
